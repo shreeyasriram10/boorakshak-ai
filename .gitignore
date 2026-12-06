@@ -1,0 +1,13 @@
+# Dependencies
+node_modules/
+
+# Build output (Vercel builds from source with the Vite preset)
+dist/
+*.tsbuildinfo
+
+# Env and OS files
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
