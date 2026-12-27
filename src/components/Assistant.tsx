@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, Phone, RotateCcw, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { answer, type Reply } from '../lib/assistant';
 import { getState, setSettings, useApp } from '../lib/store';
+import { call } from '../lib/api';
+import { snapshot } from '../lib/assistant';
 import { exportPdf } from '../lib/reports';
 
 type Msg = { me: true; text: string } | ({ me: false } & Reply);
@@ -13,7 +15,7 @@ const read = (): Msg[] => { try { const v = JSON.parse(localStorage.getItem(KEY)
 
 export function Assistant({ open, onClose, emergency }: { open: boolean; onClose: () => void; emergency: () => void }) {
   const [msgs, setMsgs] = useState<Msg[]>(read); const [text, setText] = useState(''); const [mode, setMode] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>('idle'); const [err, setErr] = useState('');
-  const voice = useApp((s) => s.settings.voiceReplies); const rec = useRef<Rec | null>(null); const end = useRef<HTMLDivElement>(null); const input = useRef<HTMLInputElement>(null); const last = useRef<string | undefined>(undefined); const timer = useRef(0);
+  const voice = useApp((s) => s.settings.voiceReplies); const rec = useRef<Rec | null>(null); const end = useRef<HTMLDivElement>(null); const input = useRef<HTMLInputElement>(null); const last = useRef<string | undefined>(undefined); const timer = useRef(0); const aiBack = useRef(0);
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(msgs.slice(-60))); } catch { /* full */ } end.current?.scrollIntoView({ block: 'end' }); }, [msgs, mode]);
   const quiet = useCallback(() => { rec.current?.abort(); if ('speechSynthesis' in window) speechSynthesis.cancel(); setMode('idle'); }, []);
   useEffect(() => { if (open) { input.current?.focus({ preventScroll: true }); end.current?.scrollIntoView({ block: 'end' }); } else { clearTimeout(timer.current); quiet(); } }, [open, quiet]);
@@ -22,8 +24,12 @@ export function Assistant({ open, onClose, emergency }: { open: boolean; onClose
   const speak = (r: Reply) => { if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance([r.text, ...(r.bullets ?? [])].join(' ')); u.lang = 'en-IN'; u.onend = u.onerror = () => setMode((m) => (m === 'speaking' ? 'idle' : m)); setMode('speaking'); speechSynthesis.speak(u); };
   const ask = (q: string) => {
     q = q.trim(); if (!q || mode === 'thinking') return; quiet(); setErr(''); setText(''); setMsgs((m) => [...m, { me: true, text: q }]); setMode('thinking');
-    timer.current = window.setTimeout(() => {
+    timer.current = window.setTimeout(async () => {
       let r: Reply; try { r = answer(q, getState(), last.current); } catch { r = { text: 'Something went wrong while reading the data. Try asking in another way.', followUps: HELLO.followUps }; }
+      // A signed-in person gets a written answer from the AI model. Actions, emergencies and what-ifs stay with the rules.
+      if (getState().session && Date.now() > aiBack.current && !r.action && !/what if|suppose/i.test(q)) {
+        try { const a = await call<{ text: string }>('assistant', { question: q, data: snapshot(getState()), history: msgs.slice(-6).map((m) => ({ role: m.me ? 'user' : 'assistant', content: m.text })) }); r = { ...r, text: a.text, bullets: undefined, source: 'AI model, using the loaded readings. It can make mistakes.' }; } catch { aiBack.current = Date.now() + 10 * 60e3; }
+      }
       if (r.stationId) last.current = r.stationId; setMsgs((m) => [...m, { me: false, ...r }]); setMode('idle');
       if (r.action?.kind === 'go') location.hash = r.action.hash; if (r.action?.kind === 'emergency') emergency(); if (r.action?.kind === 'report') exportPdf().catch(() => setErr('The PDF could not be made.'));
       if (getState().settings.voiceReplies) speak(r);

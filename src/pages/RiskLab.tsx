@@ -56,7 +56,7 @@ function Warning({ place, band, score, live }: { place?: string; band: string; s
   const record = (how: string) => { setSettings({ operator: name.trim() }); log(`Warning text approved for ${where} and ${how}. Delivery is not confirmed by this app`, name.trim()); };
   const copy = async () => { try { await navigator.clipboard.writeText(text); record('copied'); toast.success('Warning copied'); } catch { toast.error('The browser blocked copying. Select the text and copy it by hand.'); } };
   return (
-    <Panel title="Emergency warning" sub="Prepare a short message for residents. This app never sends it by itself.">
+    <Panel title="Emergency warning" sub="Prepare a short message for residents. To send it to phones that turned on alerts, use Team and alerts.">
       <div className="split tight"><div className="stack"><Tabs label="Message type" value={tone} onChange={setTone} options={[['watch', 'Watch'], ['warning', 'Warning'], ['evacuate', 'Evacuate']]} />
         <label>Area<input className="field" value={area} onChange={(e) => setArea(e.target.value)} placeholder={place ?? 'Village, ward or road'} maxLength={80} /></label>
         <label>Message<textarea className="field" value={text} onChange={(e) => { setCustom(e.target.value); setOk(false); }} rows={5} /></label><small className="hint">{text.length} characters, about {Math.max(1, Math.ceil(text.length / 160))} SMS</small></div>

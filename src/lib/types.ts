@@ -1,4 +1,4 @@
-import type { Band, RiskResult, Soil } from './risk';
+import type { Band, RiskResult, Soil } from './risk.js';
 
 export type Station = {
   id: string; name: string; district: string; region: string;
@@ -11,7 +11,7 @@ export type Station = {
 export type Reading = {
   t: number[]; rain: number[]; soilWater: number[]; temp: number[]; // hourly
   current: { time: number; temp: number; humidity: number; wind: number; rain: number; code: number };
-  elevation: number; fetchedAt: number;
+  elevation: number; fetchedAt: number; snow24?: number;
 };
 export type Assessment = {
   stationId: string;
@@ -43,6 +43,8 @@ export type Notice = {
 };
 export type Team = { id: string; team: string; location: string; status: string; personnel: number; vehicle: string; equipment: string; sample: boolean };
 export type Camp = { id: string; name: string; capacity: number; occupied: number; food: string; medical: string; water: string; sample: boolean };
+export type Role = 'viewer' | 'operator' | 'commander';
+export type Session = { id: string; name: string; email: string; role: Role };
 export type AuditEntry = { ts: number; by: string; action: string };
 export type FeedName = 'weather' | 'elevation' | 'quakes' | 'terrain' | 'history';
 export type FeedState = { state: 'idle' | 'loading' | 'ok' | 'error'; ms?: number; at?: number; error?: string };

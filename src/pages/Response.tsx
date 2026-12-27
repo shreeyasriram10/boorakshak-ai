@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Phone, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { log, setState, uid, useApp } from '../lib/store';
+import { saveRegisters, setState, uid, useApp } from '../lib/store';
 import { emergencyContacts } from '../data';
 import type { Camp, Team } from '../lib/types';
 import { Empty, Modal, Panel, Sample } from '../components/ui';
@@ -15,9 +15,9 @@ export default function Response() {
   const real = camps.filter((c) => !c.sample); const cap = real.reduce((a, c) => a + c.capacity, 0); const occ = real.reduce((a, c) => a + c.occupied, 0);
   const put = (r: Row) => {
     if (r.kind === 'team') setState((s) => ({ teams: s.teams.some((t) => t.id === r.v.id) ? s.teams.map((t) => (t.id === r.v.id ? r.v : t)) : [...s.teams, r.v] })); else setState((s) => ({ camps: s.camps.some((t) => t.id === r.v.id) ? s.camps.map((t) => (t.id === r.v.id ? r.v : t)) : [...s.camps, r.v] }));
-    const n = r.kind === 'team' ? r.v.team : r.v.name; log(`${r.kind === 'team' ? 'Team' : 'Camp'} ${n} updated`); toast.success(`${n} saved`); setEdit(null);
+    const n = r.kind === 'team' ? r.v.team : r.v.name; setEdit(null); saveRegisters(`${r.kind === 'team' ? 'Team' : 'Camp'} ${n} updated`).then((ok) => ok && toast.success(`${n} saved`));
   };
-  const del = (r: Row) => { if (r.kind === 'team') setState((s) => ({ teams: s.teams.filter((t) => t.id !== r.v.id) })); else setState((s) => ({ camps: s.camps.filter((t) => t.id !== r.v.id) })); log(`${r.kind === 'team' ? `Team ${r.v.team}` : `Camp ${r.v.name}`} removed`); setEdit(null); };
+  const del = (r: Row) => { if (r.kind === 'team') setState((s) => ({ teams: s.teams.filter((t) => t.id !== r.v.id) })); else setState((s) => ({ camps: s.camps.filter((t) => t.id !== r.v.id) })); saveRegisters(`${r.kind === 'team' ? `Team ${r.v.team}` : `Camp ${r.v.name}`} removed`); setEdit(null); };
   return (
     <>
       <div className="page-head"><div><h1>Response</h1><p>Helplines, rescue teams and relief camps. Records marked “Sample” are examples until you edit them.</p></div><a className="btn primary" href="#/report">Report incident</a></div>

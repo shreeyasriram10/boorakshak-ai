@@ -24,18 +24,18 @@ precision highp float;
 varying float vH; varying float vRisk; varying float vSlope; varying vec3 vN; varying vec2 vUv2; varying float vDist;
 uniform int shade; uniform float span; uniform float kmPerUnit; uniform float hasRisk; uniform float edge; uniform float fine; uniform vec3 fogColor;
 vec3 ramp(float s){
-  vec3 low = vec3(.10,.42,.38), mod_ = vec3(.86,.68,.24), hi = vec3(.93,.48,.18), ex = vec3(.92,.24,.28);
-  vec3 c = mix(vec3(.05,.17,.23), low, smoothstep(8.,36.,s));
+  vec3 low = vec3(.60,.83,.75), mod_ = vec3(.95,.79,.38), hi = vec3(.93,.53,.27), ex = vec3(.83,.25,.28);
+  vec3 c = mix(vec3(.90,.95,.92), low, smoothstep(6.,36.,s));
   c = mix(c, mod_, smoothstep(37.,44.,s)); c = mix(c, hi, smoothstep(62.,68.,s)); return mix(c, ex, smoothstep(82.,88.,s));
 }
 void main(){
   float h = clamp(vH / span, 0., 1.);
   vec3 base;
   if (shade == 0 && hasRisk > .5) base = ramp(vRisk);
-  else if (shade == 2) base = mix(vec3(.06,.18,.25), vec3(.80,.62,.42), smoothstep(2.,38.,vSlope));
-  else base = mix(vec3(.04,.17,.22), mix(vec3(.10,.42,.38), vec3(.78,.86,.80), smoothstep(.5,1.,h)), smoothstep(0.,.65,h));
+  else if (shade == 2) base = mix(vec3(.93,.96,.93), vec3(.69,.38,.22), smoothstep(2.,38.,vSlope));
+  else base = mix(vec3(.70,.87,.79), mix(vec3(.95,.92,.78), vec3(.72,.50,.36), smoothstep(.55,1.,h)), smoothstep(.1,.6,h));
   vec3 n = normalize(vN);
-  float light = .42 + .85 * max(dot(n, normalize(vec3(-.55,.62,-.45))), 0.);
+  float light = .60 + .52 * max(dot(n, normalize(vec3(-.55,.62,-.45))), 0.);
   vec3 col = base * light;
   float metres = vH * kmPerUnit * 1000.;
   float d = fwidth(metres / 100.);
@@ -43,7 +43,7 @@ void main(){
   float d5 = fwidth(metres / 500.);
   float major = 1. - smoothstep(0., 1.8, abs(fract(metres / 500. - .5) - .5) / max(d5, 1e-5));
   minor *= 1. - smoothstep(.12, .4, d); major *= 1. - smoothstep(.3, .9, d5);
-  col += vec3(.55,.85,.80) * (minor * fine + major * .3);
+  col = mix(col, vec3(.05,.33,.28), clamp(minor * fine * 2.2 + major * .5, 0., .75));
   vec2 e = min(vUv2, 1. - vUv2);
   float a = smoothstep(0., edge, min(e.x, e.y));
   col = mix(col, fogColor, smoothstep(9., 19., vDist) * .8);
@@ -101,7 +101,7 @@ export default function Terrain3D({ shade = 'risk', offsetH = 0, relief = 2.6, h
     geo.setAttribute('slopeDeg', new THREE.BufferAttribute(sl, 1));
     geo.setAttribute('risk', new THREE.BufferAttribute(new Float32Array(n * n), 1));
     const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, uniforms: {
-      shade: { value: 0 }, relief: { value: relief }, span: { value: terrain.max / 1000 / KM }, kmPerUnit: { value: KM }, hasRisk: { value: 0 }, edge: { value: hero ? 0.2 : 0.05 }, fine: { value: hero ? 0 : 0.12 }, fogColor: { value: new THREE.Color('#0c1a27') } } });
+      shade: { value: 0 }, relief: { value: relief }, span: { value: terrain.max / 1000 / KM }, kmPerUnit: { value: KM }, hasRisk: { value: 0 }, edge: { value: hero ? 0.2 : 0.05 }, fine: { value: hero ? 0 : 0.12 }, fogColor: { value: new THREE.Color('#eaf4f1') } } });
     scene.add(new THREE.Mesh(geo, mat));
     const markers = new THREE.Group(); scene.add(markers);
 
@@ -135,7 +135,7 @@ export default function Terrain3D({ shade = 'risk', offsetH = 0, relief = 2.6, h
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(paint); };
     const draw = () => { dirty = true; queue(); };
-    const size = () => { const w = el.clientWidth || 1; const h = el.clientHeight || 1; renderer.setSize(w, h); cam.aspect = w / h; cam.fov = w / h < 0.9 ? (hero ? 52 : 66) : 38; if (hero) cam.setViewOffset(w, h, w > 900 ? -w * 0.1 : 0, w > 900 ? 0 : h * 0.2, w, h); cam.updateProjectionMatrix(); draw(); };
+    const size = () => { const w = el.clientWidth || 1; const h = el.clientHeight || 1; renderer.setSize(w, h); cam.aspect = w / h; cam.fov = w / h < 0.9 ? (hero ? 52 : 74) : 38; if (hero) cam.setViewOffset(w, h, w > 900 ? -w * 0.1 : 0, w > 900 ? 0 : h * 0.2, w, h); cam.updateProjectionMatrix(); draw(); };
     const ro = new ResizeObserver(size); ro.observe(el);
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) draw(); }); io.observe(el);
     const wake = () => draw(); document.addEventListener('visibilitychange', wake);
@@ -174,7 +174,7 @@ export default function Terrain3D({ shade = 'risk', offsetH = 0, relief = 2.6, h
       const { u, v } = toUV(s.lat, s.lon); const gx = Math.round(u * (GRID - 1)); const gy = Math.round(v * (GRID - 1));
       const g = new THREE.Group(); const h = 0.22 + (score ?? 0) / 90;
       g.position.set((u - 0.5) * SIZE, (terrain.heights[gy * GRID + gx] / 1000 / KM) * relief, (v - 0.5) * SIZE);
-      const color = new THREE.Color(score == null ? '#8aa0ab' : BANDS[bandOf(score)].color);
+      const color = new THREE.Color(score == null ? '#7d948e' : BANDS[bandOf(score)].color);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, h, 8), new THREE.MeshBasicMaterial({ color }));
       post.position.y = h / 2; const ball = new THREE.Mesh(new THREE.SphereGeometry(selected === s.id ? 0.1 : 0.068, 20, 14), new THREE.MeshBasicMaterial({ color })); ball.position.y = h;
       g.add(post, ball); g.userData.top = h + 0.12;

@@ -1,5 +1,5 @@
-import { bandOf, BAND_ORDER, caine, computeRisk, riskScore, SOILS, WINDOWS } from './risk';
-import type { Anomaly, Assessment, Incident, Quake, Reading, Station } from './types';
+import { bandOf, BAND_ORDER, caine, computeRisk, riskScore, SOILS, WINDOWS } from './risk.js';
+import type { Anomaly, Assessment, Incident, Quake, Reading, Station } from './types.js';
 
 export const STALE_MS = 3 * 3600e3;
 export const OFFLINE_MS = 24 * 3600e3;

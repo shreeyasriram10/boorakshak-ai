@@ -118,7 +118,7 @@ export function answer(question: string, s: AppState, lastStation?: string): Rep
     return {
       text: down.length ? `${down.length} station${down.length > 1 ? 's have' : ' has'} no fresh reading.` : `All ${live(s).length} active stations have fresh readings.`,
       bullets: [...down.map((x) => `${x.name}: ${s.assessments[x.id] ? `last fetched ${ago(s.assessments[x.id].fetchedAt)}` : 'no reading yet'}`), ...bad.map(([k, f]) => `The ${k} service failed: ${f.error}`),
-        'Stations are weather-model points. No physical sensors are connected to this app.'],
+        'Stations are weather-model points. Ground sensors, if any, are listed on the Stations page.'],
       source: source(s), followUps: base, action: undefined,
     };
   }
@@ -189,4 +189,11 @@ export function answer(question: string, s: AppState, lastStation?: string): Rep
     return { text: b.text, bullets: b.bullets, source: source(s), stationId: r[0].st.id, followUps: [`Explain ${r[0].st.name}`, 'What is the forecast?', 'Any earthquakes?'] };
   }
   return { text: 'I did not understand that. I can answer questions about risk, rain, soil, forecasts, incidents, earthquakes and station status.', followUps: [...base, 'Compare Ooty and Munnar'] };
+}
+
+/** A short text version of the live data, for the AI model. Names of people are left out. */
+export function snapshot(s: AppState): string {
+  const rows = ranked(s).map(({ st, a }) => `${st.name} (${st.district}, ${st.region}): score ${a.now.score} ${a.now.band}, ${a.change24 >= 0 ? '+' : ''}${a.change24} in 24 h, rain 24 h ${a.rain24.toFixed(1)} mm, 72 h ${a.rain72.toFixed(1)} mm, soil ${a.saturation.toFixed(0)}% saturated, slope ${a.slope.toFixed(0)} degrees, forecast high ${a.peak.score} at ${fmtStamp(a.peak.t)}. Main reason: ${a.now.parts[0].why}.`);
+  const inc = s.incidents.filter((i) => i.status !== 'Resolved').slice(0, 20).map((i) => `${i.id}: ${i.type} at ${i.place}, ${i.status}, severity ${i.severity} of 4, reported ${ago(i.created)}.`);
+  return [`Time now: ${fmtStamp(Date.now())} IST. Readings: ${source(s) ?? 'none loaded'}.`, 'STATIONS', ...rows, 'UNUSUAL READINGS', ...s.anomalies.slice(0, 10).map((x) => `${x.kind}: ${x.title}. ${x.why}`), 'OPEN INCIDENTS', ...(inc.length ? inc : ['None']), 'EARTHQUAKES', ...s.quakes.slice(0, 5).map((q) => `M${q.mag.toFixed(1)}, ${q.place}, ${fmtStamp(q.time)}`)].join('\n').slice(0, 15500);
 }

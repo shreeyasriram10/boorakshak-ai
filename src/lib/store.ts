@@ -4,8 +4,9 @@ import { assess, findAnomalies } from './assess';
 import { BAND_ORDER, type Band } from './risk';
 import { fetchQuakes, fetchSlopes, fetchWeather } from './feeds';
 import type {
-  Anomaly, Assessment, AuditEntry, Camp, FeedName, FeedState, Incident, IncidentStatus, Notice, Quake, Reading, ReportRecord, Settings, Severity, Station, Team,
+  Anomaly, Assessment, AuditEntry, Camp, FeedName, FeedState, Incident, IncidentStatus, Notice, Quake, Reading, ReportRecord, Settings, Session, Severity, Station, Team,
 } from './types';
+import { ApiError, call } from './api';
 
 export const WIDGETS = ['brief', 'watchlist', 'outlook', 'incidents', 'weather', 'activity'] as const;
 
@@ -17,6 +18,8 @@ export type AppState = {
   audit: AuditEntry[]; reports: ReportRecord[]; settings: Settings;
   bandMemo: Record<string, Band>;
   selected: string; region: string; storageOk: boolean;
+  /** Signed-in person. While set, incidents, teams and camps come from the shared database. */
+  session: Session | null; server: 'unknown' | 'ready' | 'off'; synced: number;
 };
 
 const KEY = 'bhoorakshak.v1.';
@@ -30,8 +33,10 @@ const defaults: AppState = {
     operator: '', refreshMin: 15, escalateMin: 15, notifyFrom: 'info', browserAlerts: false, dailyBrief: false, voiceReplies: false,
     widgets: [...WIDGETS], hiddenWidgets: [],
   },
-  bandMemo: {}, selected: 'ooty', region: 'All', storageOk: true,
+  bandMemo: {}, selected: 'ooty', region: 'All', storageOk: true, session: null, server: 'unknown', synced: 0,
 };
+
+const SHARED = ['incidents', 'teams', 'camps'];
 
 function load(): AppState {
   const s = { ...defaults } as AppState;
@@ -67,7 +72,7 @@ export function setState(patch: Partial<AppState> | ((s: AppState) => Partial<Ap
   let next = { ...state, ...p };
   if ('stations' in p || 'readings' in p || 'slopes' in p || 'quakes' in p) next = derive(next);
   for (const k of PERSIST) {
-    if (!(k in p)) continue;
+    if (!(k in p) || (next.session && SHARED.includes(k))) continue;
     try { localStorage.setItem(KEY + k, JSON.stringify(next[k])); } catch { next.storageOk = false; }
   }
   state = next;
@@ -83,13 +88,13 @@ if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (!e.key?.startsWith(KEY) || e.newValue == null) return;
     const k = e.key.slice(KEY.length) as (typeof PERSIST)[number];
-    if (!PERSIST.includes(k)) return;
+    if (!PERSIST.includes(k) || (state.session && SHARED.includes(k))) return;
     try { state = derive({ ...state, [k]: JSON.parse(e.newValue) }); subs.forEach((f) => f()); } catch { /* ignore */ }
   });
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-export const who = () => state.settings.operator.trim() || 'Unnamed operator';
+export const who = () => state.session?.name ?? (state.settings.operator.trim() || 'Unnamed operator');
 export function log(action: string, by = who()) {
   setState((s) => ({ audit: [{ ts: Date.now(), by, action }, ...s.audit].slice(0, 500) }));
 }
@@ -171,6 +176,7 @@ function raiseAlerts() {
 
 /** Raises unacknowledged incidents after the time set in Settings, up to level 3. */
 export function escalateOverdue(now = Date.now()) {
+  if (state.session) return; // the server does this for shared incidents
   const limit = state.settings.escalateMin * 60e3;
   for (const i of state.incidents) {
     if (i.status !== 'Reported' || i.escalation >= 3 || now - i.created < limit * (i.escalation + 1)) continue;
@@ -179,9 +185,9 @@ export function escalateOverdue(now = Date.now()) {
 }
 
 /* ---------- incidents ---------- */
-export function addIncident(p: Pick<Incident, 'type' | 'description' | 'reporter' | 'place' | 'severity' | 'lat' | 'lon' | 'stationId'>) {
+export function addIncident(p: Pick<Incident, 'type' | 'description' | 'reporter' | 'place' | 'severity' | 'lat' | 'lon' | 'stationId'>, given?: string) {
   const n = state.incidents.reduce((m, i) => Math.max(m, Number(i.id.slice(3)) || 0), 0) + 1;
-  const id = `BR-${String(n).padStart(4, '0')}`;
+  const id = given ?? `BR-${String(n).padStart(4, '0')}`;
   const now = Date.now();
   const inc: Incident = { ...p, id, status: 'Reported', escalation: 0, created: now,
     timeline: [{ ts: now, by: p.reporter || 'Anonymous', kind: 'Reported', text: p.description }] };
@@ -191,17 +197,38 @@ export function addIncident(p: Pick<Incident, 'type' | 'description' | 'reporter
     body: 'New incident. It needs to be acknowledged.', link: `#/guardian/${id}` });
   return id;
 }
+type Board = { incidents: Incident[]; teams: Team[] | null; camps: Camp[] | null };
+function takeBoard(b: Board) {
+  const known = new Set(state.incidents.map((i) => i.id)); const first = !state.synced;
+  setState((s) => ({ incidents: b.incidents, teams: b.teams ?? s.teams, camps: b.camps ?? s.camps, synced: Date.now() }));
+  if (!first) for (const i of b.incidents) if (!known.has(i.id)) notify({ id: `team-${i.id}`, severity: i.severity >= 4 ? 'critical' : i.severity === 3 ? 'warning' : 'info', title: `${i.id}: ${i.type} at ${i.place}`, body: 'New report. It needs to be acknowledged.', link: `#/guardian/${i.id}` });
+}
+export async function sync() {
+  if (!state.session) return;
+  try { takeBoard(await call<Board>('incidents')); } catch (e) { if (e instanceof ApiError && e.status === 401) endSession(); }
+}
+export function startSession(session: Session) { setState({ session, synced: 0 }); return sync(); }
+export function endSession() { const local = load(); setState({ session: null, synced: 0 }); setState({ incidents: local.incidents, teams: local.teams, camps: local.camps }); }
+let failed: (message: string) => void = () => undefined;
+export const onServerError = (f: (message: string) => void) => { failed = f; };
+/** Sends a change to the shared database. The answer replaces what is on screen. */
+async function share(b: Record<string, unknown>, note: string) {
+  try { takeBoard(await call<Board>('incidents', b)); log(note); return true; } catch (e) { failed(e instanceof Error ? e.message : 'The change was not saved.'); if (e instanceof ApiError && e.status === 401) endSession(); else sync(); return false; }
+}
+export const saveRegisters = (note: string) => (state.session ? share({ action: 'registers', teams: state.teams, camps: state.camps }, note) : (log(note), Promise.resolve(true)));
+
 function touch(id: string, kind: string, text: string, patch: Partial<Incident> = {}, by = who()) {
   setState((s) => ({ incidents: s.incidents.map((i) => (i.id === id ? { ...i, ...patch, timeline: [...i.timeline, { ts: Date.now(), by, kind, text }] } : i)) }));
   log(`${id}: ${kind}${text ? `. ${text}` : ''}`, by);
 }
-export const setStatus = (id: string, status: IncidentStatus, text = '') => touch(id, status, text, { status });
-export const addNote = (id: string, text: string) => touch(id, 'Note', text);
-export const assignTeam = (id: string, team: string) => touch(id, 'Assigned', team ? `Assigned to ${team}` : 'Assignment removed', { team: team || undefined });
-export const setSeverity = (id: string, severity: Incident['severity']) => touch(id, 'Severity changed', `Now ${severity} of 4`, { severity });
+export const setStatus = (id: string, status: IncidentStatus, text = '') => (state.session ? share({ action: 'status', id, status, text }, `${id}: ${status}`) : (touch(id, status, text, { status }), Promise.resolve(true)));
+export const addNote = (id: string, text: string) => (state.session ? share({ action: 'note', id, text }, `${id}: note added`) : (touch(id, 'Note', text), Promise.resolve(true)));
+export const assignTeam = (id: string, team: string) => state.session ? void share({ action: 'team', id, text: team }, `${id}: team changed`) : touch(id, 'Assigned', team ? `Assigned to ${team}` : 'Assignment removed', { team: team || undefined });
+export const setSeverity = (id: string, severity: Incident['severity']) => state.session ? void share({ action: 'severity', id, severity }, `${id}: severity changed`) : touch(id, 'Severity changed', `Now ${severity} of 4`, { severity });
 export function escalate(id: string, by = who(), text = 'Raised by hand') {
   const i = state.incidents.find((x) => x.id === id);
   if (!i || i.escalation >= 3) return;
+  if (state.session) { void share({ action: 'escalate', id, text }, `${id}: escalated`); return; }
   touch(id, `Escalated to level ${i.escalation + 1}`, text, { escalation: i.escalation + 1 }, by);
   notify({ id: `esc-${id}-${i.escalation + 1}-${i.created}`, severity: 'critical', title: `${id} escalated to level ${i.escalation + 1}`, body: `${i.type} at ${i.place}. ${text}.`, link: `#/guardian/${id}` });
 }
@@ -209,4 +236,16 @@ export const addReport = (kind: string) => {
   setState((s) => ({ reports: [{ id: uid(), ts: Date.now(), kind, by: who() }, ...s.reports].slice(0, 100) }));
   log(`Report created: ${kind}`);
 };
+type NewIncident = Parameters<typeof addIncident>[0];
+/** Sends a report to the shared team, and keeps a copy here for people who are not signed in. */
+export async function submitReport(p: NewIncident): Promise<{ id: string; shared: boolean }> {
+  try {
+    const { id } = await call<{ id: string }>('incidents', { action: 'report', ...p });
+    if (state.session) await sync(); else if (!state.incidents.some((i) => i.id === id)) addIncident(p, id); else addIncident(p);
+    return { id, shared: true };
+  } catch (e) {
+    if (state.session || (e instanceof ApiError && e.status === 429)) throw e;
+    return { id: addIncident(p), shared: false };
+  }
+}
 export { uid };

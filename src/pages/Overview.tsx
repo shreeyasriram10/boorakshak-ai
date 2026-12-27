@@ -70,7 +70,7 @@ export default function Overview({ emergency }: { emergency: () => void }) {
         <button onClick={() => go('#/insights')}><span>Stations at high risk</span><strong>{r.length ? <Count value={r.filter((x) => x.a.now.score >= 65).length} /> : '–'}</strong><small>of {r.length} reporting</small></button>
         <button onClick={() => wet && go(`#/map/${wet.st.id}`)}><span>Most rain in 24 h</span><strong>{wet ? <><Count value={wet.a.rain24} digits={wet.a.rain24 < 10 ? 1 : 0} /> mm</> : '–'}</strong><small>{wet ? (wet.a.rain24 ? wet.st.name : 'No rain recorded') : 'No reading'}</small></button>
         <button onClick={() => peak && go(`#/map/${peak.st.id}`)}><span>Highest forecast score</span><strong>{peak ? <Count value={peak.a.peak.score} /> : '–'}</strong><small>{peak ? `${peak.st.name}, next 72 h` : 'No reading'}</small></button>
-        <button onClick={() => go('#/guardian')}><span>Open incidents</span><strong><Count value={open} /></strong><small>recorded in this browser</small></button>
+        <button onClick={() => go('#/guardian')}><span>Open incidents</span><strong><Count value={open} /></strong><small>{s.session ? 'shared with your team' : 'recorded in this browser'}</small></button>
       </div>
       <div className="toolbar"><label className="inline">Region<select value={s.region} onChange={(e) => setState({ region: e.target.value })}>{regions.map((x) => <option key={x}>{x}</option>)}</select></label>
         <button className="btn ghost" aria-pressed={edit} onClick={() => setEdit(!edit)}><SlidersHorizontal size={16} />{edit ? 'Done' : 'Arrange widgets'}</button></div>

@@ -20,10 +20,10 @@ export const SOILS = {
 export type Soil = keyof typeof SOILS;
 
 export const BANDS: Record<Band, { label: string; color: string; min: number; action: string }> = {
-  low: { label: 'Low', color: '#35b597', min: 0, action: 'Continue monitoring' },
-  moderate: { label: 'Moderate', color: '#e9c04a', min: 40, action: 'Prepare emergency teams and check drains and slopes' },
-  high: { label: 'High', color: '#f0863a', min: 65, action: 'Verify on the ground and prepare a warning for approval' },
-  extreme: { label: 'Extreme', color: '#ee4b55', min: 85, action: 'Seek approval for immediate evacuation' },
+  low: { label: 'Low', color: '#1f9177', min: 0, action: 'Continue monitoring' },
+  moderate: { label: 'Moderate', color: '#dba514', min: 40, action: 'Prepare emergency teams and check drains and slopes' },
+  high: { label: 'High', color: '#df6a1b', min: 65, action: 'Verify on the ground and prepare a warning for approval' },
+  extreme: { label: 'Extreme', color: '#c92a37', min: 85, action: 'Seek approval for immediate evacuation' },
 };
 export const BAND_ORDER: Band[] = ['low', 'moderate', 'high', 'extreme'];
 

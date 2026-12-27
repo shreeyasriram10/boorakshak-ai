@@ -1,4 +1,4 @@
-import type { Camp, Station, Team } from './lib/types';
+import type { Camp, Station, Team } from './lib/types.js';
 
 export const incidentTypes = ['Landslide', 'Flood', 'Cyclone', 'Earthquake', 'Heavy Rainfall', 'Flash Flood', 'Blocked road'];
 
