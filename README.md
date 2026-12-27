@@ -56,7 +56,7 @@ The score runs from 0 to 99 and is the sum of these parts:
 | Thin vegetation | 6 |
 | Slow drying in cool air | 3 |
 
-Slopes under 15° scale everything down, because flat ground does not slide. Bands: Low below 40, Moderate from 40, High from 65, Extreme from 85. The weights are set by hand and have **not been validated against a landslide inventory**.
+The factors other than rain count for 55% in dry weather and reach full weight once rain passes half the Caine threshold. Slopes under 15° scale everything down, because flat ground does not slide. Bands: Low below 40, Moderate from 40, High from 65, Extreme from 85. The weights are set by hand and have **not been validated against a landslide inventory**.
 
 ## Tech stack
 

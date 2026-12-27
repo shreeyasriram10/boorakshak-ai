@@ -59,6 +59,13 @@ export type RiskResult = {
 /** Up to 40 points at the Caine threshold, then up to 6 more at twice the threshold. */
 const rainPoints = (ratio: number) => 40 * Math.pow(clamp(ratio, 0, 1), 0.7) + 6 * clamp(ratio - 1, 0, 1);
 
+/**
+ * Slope, wet soil and the other site factors only count in full once rain reaches
+ * half the Caine threshold. With no rain they count for 55%, so a steep, wet but
+ * dry-weather site is not reported as high risk.
+ */
+const siteWeight = (ratio: number) => 0.55 + 0.45 * clamp(ratio / 0.5, 0, 1);
+
 /** Just the number, for fast grids and time series. */
 export function riskScore(
   ratio: number, saturation: number, slope: number, soilPoints: number, vegetation: number, temperature: number,
@@ -69,7 +76,7 @@ export function riskScore(
   const steep = 24 * clamp((slope - 5) / 30, 0, 1);
   const bare = 6 * (1 - clamp(vegetation, 0, 100) / 100);
   const cool = 3 * clamp((30 - temperature) / 20, 0, 1);
-  return clamp(Math.round((rain + wet + steep + soilPoints + bare + cool) * gate), 0, 99);
+  return clamp(Math.round((rain + (wet + steep + soilPoints + bare + cool) * siteWeight(ratio)) * gate), 0, 99);
 }
 
 export function computeRisk(i: RiskInput): RiskResult {
@@ -83,7 +90,7 @@ export function computeRisk(i: RiskInput): RiskResult {
   const gate = clamp(slope / 15, 0, 1);
   const soil = SOILS[i.soil] ?? SOILS.Laterite;
   const part = (key: string, label: string, raw: number, max: number, why: string): RiskPart => ({
-    key, label, points: Math.round(raw * gate * 10) / 10, max, why,
+    key, label, points: Math.round(raw * gate * (key === 'rain' ? 1 : siteWeight(ratio)) * 10) / 10, max, why,
   });
   const parts = [
     part('rain', 'Rainfall trigger', rainPoints(ratio), 46,

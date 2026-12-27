@@ -243,7 +243,7 @@ input[role='switch']:checked::after { transform: translateX(18px); }
 .map-page.has-detail { grid-template-columns: minmax(0, 1fr) 410px; }
 .map-wrap { position: relative; min-height: 0; overflow: hidden; isolation: isolate; }
 .map { height: 100%; background: #0d1d2a; font: inherit; }
-.base-street .leaflet-tile-pane .leaflet-layer:first-child { filter: invert(1) hue-rotate(185deg) saturate(0.45) brightness(0.92) contrast(0.88); }
+.base-street .leaflet-tile-pane .leaflet-layer:first-child { filter: invert(1) hue-rotate(185deg) saturate(0.18) brightness(0.95) contrast(0.86) sepia(0.12) hue-rotate(165deg); }
 .base-terrain .leaflet-tile-pane .leaflet-layer:first-child { filter: brightness(0.82) saturate(0.8); }
 .map .leaflet-bar { border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
 .map .leaflet-top.leaflet-left { top: 66px; left: 6px; }

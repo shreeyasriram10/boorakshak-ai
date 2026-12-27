@@ -22,7 +22,7 @@ void main(){
 const FRAG = `
 precision highp float;
 varying float vH; varying float vRisk; varying float vSlope; varying vec3 vN; varying vec2 vUv2; varying float vDist;
-uniform int shade; uniform float span; uniform float kmPerUnit; uniform float hasRisk; uniform float edge; uniform vec3 fogColor;
+uniform int shade; uniform float span; uniform float kmPerUnit; uniform float hasRisk; uniform float edge; uniform float fine; uniform vec3 fogColor;
 vec3 ramp(float s){
   vec3 low = vec3(.10,.42,.38), mod_ = vec3(.86,.68,.24), hi = vec3(.93,.48,.18), ex = vec3(.92,.24,.28);
   vec3 c = mix(vec3(.05,.17,.23), low, smoothstep(8.,36.,s));
@@ -42,8 +42,8 @@ void main(){
   float minor = 1. - smoothstep(0., 1.4, abs(fract(metres / 100. - .5) - .5) / max(d, 1e-5));
   float d5 = fwidth(metres / 500.);
   float major = 1. - smoothstep(0., 1.8, abs(fract(metres / 500. - .5) - .5) / max(d5, 1e-5));
-  minor *= 1. - smoothstep(.25, .7, d);
-  col += vec3(.55,.85,.80) * (minor * .13 + major * .34);
+  minor *= 1. - smoothstep(.12, .4, d); major *= 1. - smoothstep(.3, .9, d5);
+  col += vec3(.55,.85,.80) * (minor * fine + major * .3);
   vec2 e = min(vUv2, 1. - vUv2);
   float a = smoothstep(0., edge, min(e.x, e.y));
   col = mix(col, fogColor, smoothstep(9., 19., vDist) * .8);
@@ -101,7 +101,7 @@ export default function Terrain3D({ shade = 'risk', offsetH = 0, relief = 2.6, h
     geo.setAttribute('slopeDeg', new THREE.BufferAttribute(sl, 1));
     geo.setAttribute('risk', new THREE.BufferAttribute(new Float32Array(n * n), 1));
     const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, uniforms: {
-      shade: { value: 0 }, relief: { value: relief }, span: { value: terrain.max / 1000 / KM }, kmPerUnit: { value: KM }, hasRisk: { value: 0 }, edge: { value: hero ? 0.2 : 0.05 }, fogColor: { value: new THREE.Color('#0c1a27') } } });
+      shade: { value: 0 }, relief: { value: relief }, span: { value: terrain.max / 1000 / KM }, kmPerUnit: { value: KM }, hasRisk: { value: 0 }, edge: { value: hero ? 0.2 : 0.05 }, fine: { value: hero ? 0 : 0.12 }, fogColor: { value: new THREE.Color('#0c1a27') } } });
     scene.add(new THREE.Mesh(geo, mat));
     const markers = new THREE.Group(); scene.add(markers);
 

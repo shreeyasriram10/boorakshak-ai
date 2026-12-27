@@ -29,6 +29,13 @@ describe('risk model', () => {
     expect(risk({ ...mid, slope: 32 }).score).toBeGreaterThan(m);
     expect(risk({ ...mid, vegetation: 100 }).score).toBeLessThan(m);
   });
+  it('does not raise a high alert for light rain on a steep, saturated slope', () => {
+    // Shimla, 27 Dec 2026: 5.2 mm in 3 h, saturated soil, 31 degree slope
+    const shimla = { rainMm: 5.2, rainHours: 3, soilSaturation: 100, slope: 31, soil: 'Silt Loam' as const, vegetation: 50, temperature: 3 };
+    expect(risk(shimla).band).toBe('moderate');
+    expect(risk({ ...shimla, rainMm: 0 }).band).toBe('low');
+    expect(risk({ ...shimla, rainMm: 60, rainHours: 24 }).band).toBe('high');
+  });
   it('uses soil type', () => expect(risk({ slope: 30, soil: 'Clay' }).score).toBeGreaterThan(risk({ slope: 30, soil: 'Alluvial' }).score));
   it('has parts that add up to the score', () => {
     const r = risk({ rainMm: 60, soilSaturation: 70, slope: 24, vegetation: 40 });

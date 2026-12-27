@@ -66,10 +66,11 @@ export function Switch({ checked, onChange, label, hint }: { checked: boolean; o
   return <label className="switch"><input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>{label}{hint && <small>{hint}</small>}</span></label>;
 }
 
+/** `points` already include the lower weight given to site factors in dry weather. */
 export function PartBars({ parts }: { parts: { key: string; label: string; points: number; max: number; why: string }[] }) {
   return <ul className="parts">{parts.map((p) => (
     <li key={p.key}><div><span>{p.label}</span><b className="num">{p.points.toFixed(p.points % 1 ? 1 : 0)}<small> of {p.max}</small></b></div>
-      <div className="bar"><i style={{ width: `${(p.points / p.max) * 100}%` }} /></div><small>{p.why}</small></li>))}</ul>;
+      <div className="bar"><i style={{ width: `${(p.points / p.max) * 100}%` }} /></div><small>{p.why}</small></li>))}<li className="hint">In light rain, the other factors count for less than their full points.</li></ul>;
 }
 
 export function useNow(ms = 30000) {

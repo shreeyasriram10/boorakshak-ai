@@ -57,7 +57,21 @@ async function build(): Promise<Terrain> {
     heights[i] = h; slopes[i] = (Math.atan(Math.hypot(dx, dy)) * 180) / Math.PI;
     if (h < min) min = h; if (h > max) max = h;
   }
-  return { heights, slopes, min, max };
+  return { heights: smooth(heights), slopes: smooth(smooth(slopes)), min, max };
+}
+
+/** Light 3 by 3 average, so single-pixel noise in the elevation data does not show. */
+function smooth(a: Float32Array): Float32Array {
+  const out = new Float32Array(a.length);
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    let sum = 0; let w = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const X = x + dx; const Y = y + dy; if (X < 0 || Y < 0 || X >= GRID || Y >= GRID) continue;
+      const k = (2 - Math.abs(dx)) * (2 - Math.abs(dy)); sum += a[Y * GRID + X] * k; w += k;
+    }
+    out[y * GRID + x] = sum / w;
+  }
+  return out;
 }
 
 /** Risk score for every terrain cell at a time offset, blending nearby stations by distance. */

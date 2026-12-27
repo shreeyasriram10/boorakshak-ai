@@ -143,7 +143,7 @@ export function answer(question: string, s: AppState, lastStation?: string): Rep
   }
   if (has('how do you', 'how does', 'who are you', 'are you ai', 'chatgpt', 'language model', 'score work', 'calculated')) {
     return { text: 'I match your question to a rule and answer from the readings loaded in this app. I am not a language model, so I cannot chat freely, but I also cannot invent a reading.',
-      bullets: ['The risk score adds rainfall (up to 46), slope (24), soil wetness (20), soil type (7), thin vegetation (6) and slow drying (3).', 'Flat ground scales everything down, because it does not slide.', 'It is a rule-based index, not an official warning.'], followUps: base };
+      bullets: ['The risk score adds rainfall (up to 46), slope (24), soil wetness (20), soil type (7), thin vegetation (6) and slow drying (3).', 'Flat ground scales everything down, because it does not slide. In dry weather, everything except rain counts for about half.', 'It is a rule-based index, not an official warning.'], followUps: base };
   }
   if (!r.length) return noData;
   if (found.length >= 2 || (has('compare') && st)) {
