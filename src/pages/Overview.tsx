@@ -6,7 +6,7 @@ import { bandOf, BANDS } from '../lib/risk';
 import { priorityOf } from '../lib/assess';
 import { weatherText } from '../lib/feeds';
 import { ago, fmtTime, fmtWeekday, mm } from '../lib/format';
-import { BandBadge, Count, Empty, go, Loading, Panel } from '../components/ui';
+import { BandBadge, Count, Empty, go, Guard, Loading, Panel } from '../components/ui';
 const Terrain3D = lazy(() => import('../components/Terrain3D'));
 
 const all = (s: AppState) => s;
@@ -57,7 +57,7 @@ export default function Overview({ emergency }: { emergency: () => void }) {
   return (
     <>
       <section className="hero">
-        <Suspense fallback={null}><Terrain3D hero /></Suspense>
+        <Guard fallback={null}><Suspense fallback={null}><Terrain3D hero /></Suspense></Guard>
         <div className="hero-copy"><h1>Protecting lives through intelligent disaster prediction</h1>
           <p>Live rain, soil and slope readings for India’s landslide-prone hills, turned into a risk score you can question.</p>
           <div className="row wrap"><a className="btn primary" href="#/map">View risk map</a><a className="btn" href="#/report">Report incident</a><button className="btn danger" onClick={emergency}><Phone size={16} />Emergency help</button></div></div>

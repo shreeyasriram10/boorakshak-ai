@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, BarChart3, Bell, Box, FlaskConical, HeartHandshake, LayoutDashboard, Lightbulb, Map, Menu, MessageCircle, RadioTower, RefreshCw, Search, ShieldCheck, Siren, X } from 'lucide-react';
 import { toast, ToastContainer } from 'react-toastify';
 import { escalateOverdue, getState, onNotice, refresh, setState, useApp } from './lib/store';
@@ -6,7 +6,7 @@ import { ago } from './lib/format';
 import type { Notice } from './lib/types';
 import { Assistant } from './components/Assistant';
 import { Emergency, Notices, Palette } from './components/Overlays';
-import { Empty, go, Loading, useNow, useRoute } from './components/ui';
+import { Empty, go, Guard, Loading, useNow, useRoute } from './components/ui';
 import Overview from './pages/Overview';
 
 const MapPage = lazy(() => import('./pages/MapPage')); const Twin = lazy(() => import('./pages/Twin')); const Guardian = lazy(() => import('./pages/Guardian')); const RiskLab = lazy(() => import('./pages/RiskLab')); const Analytics = lazy(() => import('./pages/Analytics'));
@@ -15,10 +15,7 @@ const Insights = lazy(() => import('./pages/Insights')); const Stations = lazy((
 const NAV = [['', 'Overview', LayoutDashboard], ['map', 'Risk map', Map], ['twin', 'Terrain twin', Box], ['guardian', 'Guardian control', ShieldCheck], ['insights', 'Insights', Lightbulb], ['analytics', 'Analytics', BarChart3], ['risk', 'Risk lab', FlaskConical], ['stations', 'Stations', RadioTower], ['response', 'Response', HeartHandshake], ['system', 'System', Activity]] as const;
 const PAGES: [string, string][] = NAV.map(([p, l]) => [`#/${p}`, l]);
 
-class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
-  state = { broken: false }; static getDerivedStateFromError() { return { broken: true }; }
-  render() { return this.state.broken ? <Empty title="This page could not be shown" action={<button className="btn primary" onClick={() => location.reload()}>Reload</button>}>Your saved records are safe. Reload to try again.</Empty> : this.props.children; }
-}
+const Broken = <Empty title="This page could not be shown" action={<button className="btn primary" onClick={() => location.reload()}>Reload</button>}>Your saved records are safe. Reload to try again.</Empty>;
 
 export default function App() {
   const [page = '', a, b] = useRoute(); const now = useNow(); const [menu, setMenu] = useState(false); const [chat, setChat] = useState(false); const [over, setOver] = useState<'' | 'search' | 'notices' | 'sos'>(''); const main = useRef<HTMLElement>(null);
@@ -61,7 +58,7 @@ export default function App() {
       <div className="body-col"><header className="top"><button className="icon-btn menu-btn" aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X size={20} /> : <Menu size={20} />}</button><button className="search-btn" onClick={() => setOver('search')}><Search size={16} aria-hidden="true" /><span>Search everything</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         <button className={`fresh ${feed.state}`} onClick={() => refresh()} disabled={feed.state === 'loading'} title="Refresh readings"><RefreshCw size={15} className={feed.state === 'loading' ? 'spin' : ''} aria-hidden="true" /><span>{feed.state === 'loading' ? 'Updating' : feed.state === 'error' ? 'Update failed' : newest ? `Updated ${ago(newest, now)}` : 'No readings'}</span></button>
         <button className="icon-btn bell" aria-label={`Notifications, ${unread} unread`} onClick={() => setOver('notices')}><Bell size={19} />{unread > 0 && <em className={critical ? 'hot' : ''}>{unread > 99 ? '99+' : unread}</em>}</button><button className="btn danger sos-btn" onClick={sos}><Siren size={17} aria-hidden="true" /><span>Emergency mode</span></button></header>
-        <main ref={main} tabIndex={-1} className={`page p-${page || 'home'}`}><Guard key={page}><Suspense fallback={<Loading text="Opening page" />}><div className="enter">{view}</div></Suspense></Guard></main>
+        <main ref={main} tabIndex={-1} className={`page p-${page || 'home'}`}><Guard key={page} fallback={Broken}><Suspense fallback={<Loading text="Opening page" />}><div className="enter">{view}</div></Suspense></Guard></main>
         <footer className="footer"><p>BhooRakshak AI, developed by Shreeya S. A student project, not a government service.</p><p>Data: <a href="https://open-meteo.com/">Open-Meteo</a>, <a href="https://earthquake.usgs.gov/">USGS</a>, Copernicus DEM, NASA GPM, OpenStreetMap.</p></footer></div>
       {!chat && <button className="ask-btn" onClick={() => setChat(true)}><MessageCircle size={19} aria-hidden="true" /><span>Ask</span></button>}<Assistant open={chat} onClose={closeChat} emergency={sos} />
       <Palette open={over === 'search'} onClose={close} pages={PAGES} emergency={() => setTimeout(sos)} ask={() => setChat(true)} /><Notices open={over === 'notices'} onClose={close} /><Emergency open={over === 'sos'} onClose={close} />

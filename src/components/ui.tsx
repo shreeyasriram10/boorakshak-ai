@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { BANDS, bandOf, type Band } from '../lib/risk';
+
+/** Shows `fallback` if anything inside fails to load or draw. */
+export class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError() { return { broken: true }; }
+  render() { return this.state.broken ? this.props.fallback : this.props.children; }
+}
 
 export function BandBadge({ band, children }: { band: Band; children?: ReactNode }) {
   return <span className={`badge band-${band}`}><i aria-hidden="true" />{children ?? BANDS[band].label}</span>;
