@@ -1,612 +1,70 @@
-import { useMemo, useState } from 'react';
-import {
-  MapContainer,
-  TileLayer,
-  Marker,
-  Popup,
-  Polygon,
-  Tooltip,
-} from 'react-leaflet';
-import { ToastContainer, toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-import {
-  BarChart,
-  Bar,
-  Cell,
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip as ReTooltip,
-  CartesianGrid,
-} from 'recharts';
-const Bell = ({ size }: { size?: number }) => <span style={{ display: 'inline-flex', width: size, height: size, fontSize: size ? size * 0.9 : 18 }}>🔔</span>;
-const ShieldAlert = ({ size }: { size?: number }) => <span style={{ display: 'inline-flex', width: size, height: size, fontSize: size ? size * 0.9 : 18 }}>🛡️</span>;
-const MapPin = ({ size }: { size?: number }) => <span style={{ display: 'inline-flex', width: size, height: size, fontSize: size ? size * 0.9 : 18 }}>📍</span>;
-const TrendingUp = ({ size }: { size?: number }) => <span style={{ display: 'inline-flex', width: size, height: size, fontSize: size ? size * 0.9 : 18 }}>📈</span>;
-const CloudRain = ({ size }: { size?: number }) => <span style={{ display: 'inline-flex', width: size, height: size, fontSize: size ? size * 0.9 : 18 }}>🌧️</span>;
-import {
-  disasterStats,
-  emergencyContacts,
-  historicalRisks,
-  incidentTypes,
-  mapLocations,
-  reliefCamps,
-  rescueTeams,
-  riskZones,
-  weatherForecast,
-} from './data';
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Activity, BarChart3, Bell, Box, FlaskConical, HeartHandshake, LayoutDashboard, Lightbulb, Map, Menu, MessageCircle, RadioTower, RefreshCw, Search, ShieldCheck, Siren, X } from 'lucide-react';
+import { toast, ToastContainer } from 'react-toastify';
+import { escalateOverdue, getState, onNotice, refresh, setState, useApp } from './lib/store';
+import { ago } from './lib/format';
+import type { Notice } from './lib/types';
+import { Assistant } from './components/Assistant';
+import { Emergency, Notices, Palette } from './components/Overlays';
+import { Empty, go, Loading, useNow, useRoute } from './components/ui';
+import Overview from './pages/Overview';
 
-type PredictionInput = {
-  rainfallIntensity: number;
-  rainfallDuration: number;
-  soilMoisture: number;
-  soilType: string;
-  terrainSlope: number;
-  vegetationCover: number;
-  temperature: number;
-};
+const MapPage = lazy(() => import('./pages/MapPage')); const Twin = lazy(() => import('./pages/Twin')); const Guardian = lazy(() => import('./pages/Guardian')); const RiskLab = lazy(() => import('./pages/RiskLab')); const Analytics = lazy(() => import('./pages/Analytics'));
+const Insights = lazy(() => import('./pages/Insights')); const Stations = lazy(() => import('./pages/Stations')); const Response = lazy(() => import('./pages/Response')); const Report = lazy(() => import('./pages/Report')); const System = lazy(() => import('./pages/System'));
 
-type PredictionField = Exclude<keyof PredictionInput, 'soilType'>;
+const NAV = [['', 'Overview', LayoutDashboard], ['map', 'Risk map', Map], ['twin', 'Terrain twin', Box], ['guardian', 'Guardian control', ShieldCheck], ['insights', 'Insights', Lightbulb], ['analytics', 'Analytics', BarChart3], ['risk', 'Risk lab', FlaskConical], ['stations', 'Stations', RadioTower], ['response', 'Response', HeartHandshake], ['system', 'System', Activity]] as const;
+const PAGES: [string, string][] = NAV.map(([p, l]) => [`#/${p}`, l]);
 
-type PredictionResult = {
-  score: number;
-  category: string;
-  action: string;
-  tone: 'safe' | 'moderate' | 'high' | 'extreme';
-  color: string;
-};
+class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false }; static getDerivedStateFromError() { return { broken: true }; }
+  render() { return this.state.broken ? <Empty title="This page could not be shown" action={<button className="btn primary" onClick={() => location.reload()}>Reload</button>}>Your saved records are safe. Reload to try again.</Empty> : this.props.children; }
+}
 
-const riskByValue = (value: number): { label: string; color: string; tone: PredictionResult['tone'] } => {
-  if (value >= 85) return { label: 'Extreme Risk', color: '#ef4444', tone: 'extreme' };
-  if (value >= 65) return { label: 'High Risk', color: '#f59e0b', tone: 'high' };
-  if (value >= 40) return { label: 'Moderate Risk', color: '#facc15', tone: 'moderate' };
-  return { label: 'Safe', color: '#10b981', tone: 'safe' };
-};
+export default function App() {
+  const [page = '', a, b] = useRoute(); const now = useNow(); const [menu, setMenu] = useState(false); const [chat, setChat] = useState(false); const [over, setOver] = useState<'' | 'search' | 'notices' | 'sos'>(''); const main = useRef<HTMLElement>(null);
+  const unread = useApp((s) => s.notices.filter((n) => !n.read).length); const critical = useApp((s) => s.notices.some((n) => !n.read && n.severity === 'critical')); const feed = useApp((s) => s.feeds.weather); const every = useApp((s) => s.settings.refreshMin); const waiting = useApp((s) => s.incidents.filter((i) => i.status === 'Reported').length);
+  const newest = useApp((s) => Math.max(0, ...Object.values(s.assessments).map((x) => x.fetchedAt)));
+  const close = useCallback(() => setOver(''), []); const sos = useCallback(() => setOver('sos'), []); const closeChat = useCallback(() => setChat(false), []);
 
-const defaultPrediction: PredictionInput = {
-  rainfallIntensity: 64,
-  rainfallDuration: 8,
-  soilMoisture: 67,
-  soilType: 'Laterite',
-  terrainSlope: 28,
-  vegetationCover: 48,
-  temperature: 24,
-};
-
-const computePrediction = (inputs: PredictionInput): PredictionResult => {
-  const rainfall = Number(inputs.rainfallIntensity) * 0.35;
-  const duration = Number(inputs.rainfallDuration) * 1.8;
-  const moisture = Number(inputs.soilMoisture) * 0.6;
-  const slope = Number(inputs.terrainSlope) * 1.4;
-  const vegetation = 100 - Number(inputs.vegetationCover) * 0.4;
-  const temp = Number(inputs.temperature) * 0.25;
-
-  const score = Math.min(
-    99,
-    Math.max(8, Math.round(rainfall + duration + moisture + slope + vegetation + temp - 18)),
-  );
-
-  const category = riskByValue(score);
-  const action =
-    score >= 85
-      ? 'Immediate Evacuation Required'
-      : score >= 65
-      ? 'Issue Warning'
-      : score >= 40
-      ? 'Prepare Emergency Teams'
-      : 'Continue Monitoring';
-
-  return {
-    score,
-    category: category.label,
-    action,
-    tone: category.tone,
-    color: category.color,
-  };
-};
-
-function App() {
-  const [predictionInput, setPredictionInput] = useState(defaultPrediction);
-  const [currentPrediction, setCurrentPrediction] = useState(() =>
-    computePrediction(defaultPrediction),
-  );
-  const [incidentForm, setIncidentForm] = useState({
-    name: '',
-    location: '',
-    incidentType: incidentTypes[0],
-    description: '',
-  });
-
-  const [selectedAlert, setSelectedAlert] = useState('Nilgiris District');
-
-  const weatherRisk = useMemo(() => {
-    const forecastRain = weatherForecast[4].rainfall;
-    return `Heavy rainfall ${forecastRain} expected in 48 hours. Prepare evacuation measures.`;
+  useEffect(() => { // alerts that arrive together share one toast
+    let batch: Notice[] = []; let t = 0;
+    const flush = () => {
+      const list = batch; batch = [];
+      if (list.length <= 2) { list.forEach((n) => toast(n.title, { type: n.severity === 'critical' ? 'error' : 'warning', onClick: () => go(n.link) })); return; }
+      const top = list.find((n) => n.severity === 'critical') ?? list[0];
+      toast(`${list.length} new alerts. ${top.title}.`, { type: top.severity === 'critical' ? 'error' : 'warning', onClick: () => setOver('notices') });
+    };
+    const off = onNotice((n) => { if (n.severity === 'info') return; batch.push(n); clearTimeout(t); t = window.setTimeout(flush, 350); });
+    return () => { off(); clearTimeout(t); };
   }, []);
+  useEffect(() => { // do not spend the free weather quota again if a reading is still fresh
+    if (Date.now() - Math.max(0, ...Object.values(getState().assessments).map((x) => x.fetchedAt)) > 5 * 60e3 || !getState().quakes.length) refresh();
+    const f = () => { if (document.visibilityState === 'visible' && Date.now() - Math.max(0, ...Object.values(getState().assessments).map((x) => x.fetchedAt)) > every * 60e3) refresh(); };
+    const t = setInterval(f, 60e3); document.addEventListener('visibilitychange', f); return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); };
+  }, [every]);
+  useEffect(() => { escalateOverdue(); const t = setInterval(() => { escalateOverdue(); setState({ readings: getState().readings }); }, 5 * 60e3); return () => clearInterval(t); }, []);
+  useEffect(() => { // one PDF a day, only if the person turned it on
+    if (!newest || !getState().settings.dailyBrief || getState().reports.some((r) => r.kind === 'Daily report (PDF)' && new Date(r.ts).toDateString() === new Date().toDateString())) return;
+    import('./lib/reports').then((m) => m.exportPdf(getState(), 'Daily report (PDF)')).catch(() => undefined);
+  }, [newest]);
+  useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOver('search'); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  useEffect(() => { setMenu(false); document.title = `${NAV.find((n) => n[0] === page)?.[1] ?? (page === 'report' ? 'Report an incident' : 'Not found')} | BhooRakshak AI`; scrollTo(0, 0); }, [page]);
 
-  const handlePredict = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const result = computePrediction(predictionInput);
-    setCurrentPrediction(result);
-    toast.info(`Prediction complete: ${result.category}`);
-  };
-
-  const handleFormChange = (
-    field: keyof PredictionInput | 'name' | 'location' | 'incidentType' | 'description',
-    value: string | number,
-    formType: 'incident' | 'prediction',
-  ) => {
-    if (formType === 'prediction') {
-      setPredictionInput((prev) => ({ ...prev, [field as keyof PredictionInput]: value }));
-      return;
-    }
-    setIncidentForm((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const submitIncident = () => {
-    toast.success('Incident report submitted to the Disaster Response Command Center.');
-    setIncidentForm({ name: '', location: '', incidentType: incidentTypes[0], description: '' });
-  };
-
-  const alertMessage = `Warning: ${currentPrediction.category} detected in ${selectedAlert}. Residents are advised to move to designated shelters immediately.`;
-
+  const view = page === '' ? <Overview emergency={sos} /> : page === 'map' ? <MapPage id={a} /> : page === 'twin' ? <Twin /> : page === 'guardian' ? <Guardian id={a} /> : page === 'risk' ? <RiskLab id={a} /> : page === 'analytics' ? <Analytics /> : page === 'insights' ? <Insights /> : page === 'stations' ? <Stations key={b} add={a === 'add'} name={b} /> : page === 'response' ? <Response /> : page === 'report' ? <Report key={a} id={a} /> : page === 'system' ? <System />
+    : <Empty title="That page does not exist" action={<a className="btn primary" href="#/">Go to overview</a>} />;
   return (
-    <div className="app-shell">
-      <ToastContainer position="top-right" theme="dark" />
-
-      <header className="topbar">
-        <div className="brand-group">
-          <div className="brand-mark">
-            <span>💢</span>
-          </div>
-          <div className="brand-copy">
-            <h1>BhooRakshak AI</h1>
-            <p>National Disaster Management Technology Platform</p>
-          </div>
-        </div>
-        <button className="toggle-theme">
-          <Bell size={18} /> Emergency Mode
-        </button>
-      </header>
-
-      <section className="hero-panel">
-        <div className="hero-copy">
-          <h2>Protecting Lives Through Intelligent Disaster Prediction</h2>
-          <p>
-            AI-powered landslide prediction, disaster monitoring, and emergency response system for safer communities.
-          </p>
-          <div className="hero-actions">
-            <button className="primary">View Risk Dashboard</button>
-            <button className="secondary">Report Incident</button>
-            <button className="secondary">Emergency Help</button>
-          </div>
-          <div className="stats-row" style={{ marginTop: '28px' }}>
-            {disasterStats.slice(0, 4).map((stat) => (
-              <div key={stat.label} className="stat-card">
-                <strong>{stat.value.toLocaleString()}</strong>
-                <span>{stat.label}</span>
-                <small>{stat.change} vs last week</small>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="hero-visual">
-          <div style={{ width: '100%', height: '100%', position: 'relative', zIndex: 1 }}>
-            <div style={{ display: 'grid', gap: 14 }}>
-              <div className="metric-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <span style={{ color: '#94a3b8' }}>Current Risk Level</span>
-                    <strong style={{ display: 'block', marginTop: 8, fontSize: '2rem' }}>EXTREME</strong>
-                  </div>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ width: 20, height: 20, borderRadius: '999px', background: '#ef4444' }} />
-                    <small>Alert issued</small>
-                  </div>
-                </div>
-              </div>
-              <div className="metric-card" style={{ display: 'grid', gap: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Rainfall / Soil</span>
-                  <strong>142 mm / 67%</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Slope Stability</span>
-                  <strong>38%</strong>
-                </div>
-              </div>
-              <div className="metric-card" style={{ padding: '24px', borderRadius: '28px' }}>
-                <span style={{ color: '#94a3b8' }}>Recommendation</span>
-                <strong style={{ marginTop: 10, fontSize: '1.25rem' }}>
-                  Deploy rescue teams to high-risk zones and issue evacuation advisories.
-                </strong>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="section-grid" style={{ marginTop: '32px' }}>
-        <div className="dashboard-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <h3>Real-Time Risk Monitoring Command Center</h3>
-              <p style={{ margin: '10px 0 0', color: 'var(--text-secondary)' }}>
-                Live telemetry from the field, weather, and sensor networks.
-              </p>
-            </div>
-            <button className="secondary" style={{ padding: '12px 18px' }}>
-              <ShieldAlert size={16} /> Active Alert
-            </button>
-          </div>
-          <div className="risk-status" style={{ marginTop: 22 }}>
-            <div className="status-pill safe">
-              <strong>Safe</strong>
-              <span>18 districts</span>
-            </div>
-            <div className="status-pill moderate">
-              <strong>Moderate Risk</strong>
-              <span>42 districts</span>
-            </div>
-            <div className="status-pill high">
-              <strong>High Risk</strong>
-              <span>29 districts</span>
-            </div>
-            <div className="status-pill extreme">
-              <strong>Extreme Risk</strong>
-              <span>9 districts</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="dashboard-card">
-          <h3>Government Operations Summary</h3>
-          <div className="metric-row" style={{ marginTop: 18 }}>
-            <div className="metric-card">
-              <small>Active Incidents</small>
-              <strong>38</strong>
-            </div>
-            <div className="metric-card">
-              <small>Rescue Requests</small>
-              <strong>112</strong>
-            </div>
-            <div className="metric-card">
-              <small>People Evacuated</small>
-              <strong>2,180</strong>
-            </div>
-            <div className="metric-card">
-              <small>High Risk Zones</small>
-              <strong>9</strong>
-            </div>
-          </div>
-          <div style={{ marginTop: 20 }}>
-            <div className="list-card">
-              <h4>AI Recommendation</h4>
-              <small>{weatherRisk}</small>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="dashboard-grid" style={{ marginTop: 26 }}>
-        <div className="col-1">
-          <div className="dashboard-card">
-            <h3>Landslide Prediction Module</h3>
-            <form className="prediction-form" onSubmit={handlePredict}>
-              <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-                {(
-                  [
-                    { label: 'Rainfall Intensity (mm/hr)', field: 'rainfallIntensity', type: 'number' as const },
-                    { label: 'Rainfall Duration (hrs)', field: 'rainfallDuration', type: 'number' as const },
-                    { label: 'Soil Moisture (%)', field: 'soilMoisture', type: 'number' as const },
-                    { label: 'Terrain Slope (°)', field: 'terrainSlope', type: 'number' as const },
-                    { label: 'Vegetation Cover (%)', field: 'vegetationCover', type: 'number' as const },
-                    { label: 'Temperature (°C)', field: 'temperature', type: 'number' as const },
-                  ] as Array<{ label: string; field: PredictionField; type: 'number' }>
-                ).map((input) => (
-                  <label key={input.field}>
-                    {input.label}
-                    <input
-                      type={input.type}
-                      value={predictionInput[input.field]}
-                      onChange={(e) => handleFormChange(input.field, Number(e.target.value), 'prediction')}
-                    />
-                  </label>
-                ))}
-                <label>
-                  Soil Type
-                  <select
-                    value={predictionInput.soilType}
-                    onChange={(e) => handleFormChange('soilType', e.target.value, 'prediction')}
-                  >
-                    {['Laterite', 'Alluvial', 'Clay', 'Sandy Loam', 'Silt Loam'].map((option) => (
-                      <option key={option} value={option}>{option}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <button type="submit">Run Prediction</button>
-            </form>
-            <div className="prediction-result" style={{ marginTop: 22 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 18 }}>
-                <div>
-                  <h4>Prediction Result</h4>
-                  <p style={{ color: 'var(--text-secondary)', marginTop: 8 }}>
-                    AI-calculated landslide risk using current environmental data.
-                  </p>
-                </div>
-                <span style={{ color: currentPrediction.color, fontWeight: 700 }}>{currentPrediction.category}</span>
-              </div>
-              <div className="result-row">
-                <div className="result-chip">
-                  <strong>Risk Percentage</strong>
-                  <span>{currentPrediction.score}%</span>
-                </div>
-                <div className="result-chip">
-                  <strong>Recommended Action</strong>
-                  <span>{currentPrediction.action}</span>
-                </div>
-                <div className="result-chip">
-                  <strong>Location</strong>
-                  <span>{selectedAlert}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="dashboard-card">
-            <h3>Emergency Warning System</h3>
-            <div className="alert-panel">
-              <div className="alert-pill">
-                <strong>SMS Alert</strong>
-                <span>{alertMessage}</span>
-              </div>
-              <div className="alert-pill" style={{ background: 'rgba(37, 99, 235, 0.14)', borderColor: 'rgba(37, 99, 235, 0.24)' }}>
-                <strong>Push Notification</strong>
-                <span>Push notification queued for citizens in high-risk sectors.</span>
-              </div>
-            </div>
-            <div style={{ marginTop: 20, display: 'grid', gap: 14 }}>
-              {emergencyContacts.map((contact) => (
-                <div key={contact.label} className="list-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <strong>{contact.label}</strong>
-                    <small>{contact.value}</small>
-                  </div>
-                  <button style={{ border: 'none', background: 'rgba(16, 185, 129, 0.14)', color: '#a7f3d0', padding: '12px 18px', borderRadius: '14px' }}>
-                    Call
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="col-2">
-          <div className="dashboard-card map-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
-              <div>
-                <h3>Interactive GIS Map</h3>
-                <p style={{ margin: '8px 0 0', color: 'var(--text-secondary)' }}>
-                  Incident zones, relief camps, hospitals, and public safety overlays.
-                </p>
-              </div>
-              <div style={{ display: 'flex', gap: 12 }}>
-                <button className="secondary">Layer</button>
-                <button className="secondary">Stakeholder View</button>
-              </div>
-            </div>
-            <MapContainer center={[11.4, 76.7]} zoom={10} scrollWheelZoom={false} style={{ minHeight: 520, borderRadius: 28 }}>
-              <TileLayer
-                attribution='&copy; OpenStreetMap contributors'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-              {mapLocations.map((location) => (
-                <Marker key={location.id} position={location.position as [number, number]}>
-                  <Popup>
-                    <strong>{location.name}</strong>
-                    <div>{location.type}</div>
-                    <small>{location.status}</small>
-                  </Popup>
-                  <Tooltip>{location.name}</Tooltip>
-                </Marker>
-              ))}
-              {riskZones.map((zone) => (
-                <Polygon
-                  key={zone.id}
-                  positions={zone.path as [number, number][]}
-                  pathOptions={{ color: zone.color, weight: 2, fillOpacity: 0.15 }}
-                >
-                  <Tooltip>{zone.name}</Tooltip>
-                </Polygon>
-              ))}
-            </MapContainer>
-          </div>
-        </div>
-      </div>
-
-      <div className="dashboard-grid" style={{ marginTop: 26 }}>
-        <div className="col-1">
-          <div className="dashboard-card">
-            <h3>Citizen Incident Reporting</h3>
-            <form className="incident-form" onSubmit={(e) => { e.preventDefault(); submitIncident(); }}>
-              <label>
-                Name
-                <input
-                  type="text"
-                  value={incidentForm.name}
-                  onChange={(e) => handleFormChange('name', e.target.value, 'incident')}
-                  placeholder="Your full name"
-                />
-              </label>
-              <label>
-                Location
-                <input
-                  type="text"
-                  value={incidentForm.location}
-                  onChange={(e) => handleFormChange('location', e.target.value, 'incident')}
-                  placeholder="Village / district"
-                />
-              </label>
-              <label>
-                Incident Type
-                <select
-                  value={incidentForm.incidentType}
-                  onChange={(e) => handleFormChange('incidentType', e.target.value, 'incident')}
-                >
-                  {incidentTypes.map((type) => (
-                    <option key={type} value={type}>{type}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Description
-                <textarea
-                  value={incidentForm.description}
-                  onChange={(e) => handleFormChange('description', e.target.value, 'incident')}
-                  placeholder="Describe the event, damage, or hazard."
-                />
-              </label>
-              <button type="submit">Submit Report</button>
-            </form>
-          </div>
-
-          <div className="dashboard-card safety-grid">
-            <div className="safety-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <strong>SOS Emergency System</strong>
-                  <p>Quick access to nearby support and helplines during immediate emergencies.</p>
-                </div>
-                <button className="primary" style={{ padding: '12px 18px', fontSize: '0.95rem' }}>
-                  Activate SOS
-                </button>
-              </div>
-            </div>
-            {reliefCamps.map((camp) => (
-              <div key={camp.name} className="safety-card">
-                <strong>{camp.name}</strong>
-                <small>Capacity: {camp.capacity.toLocaleString()}</small>
-                <small>Occupied: {camp.occupied.toLocaleString()}</small>
-                <small>Food: {camp.food}</small>
-                <small>Medical: {camp.medical}</small>
-                <small>Water: {camp.water}</small>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="col-2">
-          <div className="dashboard-card">
-            <h3>Rescue Team Management</h3>
-            <div className="list-grid">
-              {rescueTeams.map((team) => (
-                <div key={team.team} className="list-card">
-                  <h4>{team.team}</h4>
-                  <small>{team.location}</small>
-                  <p style={{ margin: '10px 0 0' }}>Status: {team.status}</p>
-                  <p style={{ margin: '6px 0 0' }}>Vehicle: {team.vehicle}</p>
-                  <p style={{ margin: '6px 0 0' }}>Equipment: {team.equipment}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="dashboard-card weather-panel">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3>Weather Intelligence</h3>
-                <p style={{ margin: '10px 0 0', color: 'var(--text-secondary)' }}>
-                  Current conditions support risk-index modeling and alert prioritization.
-                </p>
-              </div>
-              <CloudRain size={22} />
-            </div>
-            <div className="weather-row">
-              <div className="weather-item">
-                <strong>Temperature</strong>
-                <span>28°C</span>
-              </div>
-              <div className="weather-item">
-                <strong>Rainfall</strong>
-                <span>142 mm</span>
-              </div>
-              <div className="weather-item">
-                <strong>Humidity</strong>
-                <span>83%</span>
-              </div>
-              <div className="weather-item">
-                <strong>Wind Speed</strong>
-                <span>18 km/h</span>
-              </div>
-            </div>
-            <div style={{ marginTop: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                {weatherForecast.map((forecast) => (
-                  <div key={forecast.day} className="weather-item" style={{ minWidth: 100 }}>
-                    <strong>{forecast.day}</strong>
-                    <span>{forecast.temp}°C</span>
-                    <small>{forecast.rainfall}</small>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="charts-grid" style={{ marginTop: 30 }}>
-        <div className="chart-frame">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3>Landslide Trends</h3>
-            <TrendingUp size={18} />
-          </div>
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={historicalRisks} margin={{ top: 24, right: 16, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="rgba(148, 163, 184, 0.08)" vertical={false} />
-              <XAxis dataKey="name" stroke="#94a3b8" />
-              <YAxis stroke="#94a3b8" />
-              <ReTooltip contentStyle={{ background: '#020617', border: '1px solid rgba(148, 163, 184, 0.16)' }} />
-              <Line type="monotone" dataKey="landslide" stroke="#10b981" strokeWidth={3} dot={{ r: 5 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="chart-frame">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3>District-Wise Risk</h3>
-            <MapPin size={18} />
-          </div>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={historicalRisks} margin={{ top: 24, right: 10, left: -10, bottom: 0 }}>
-              <CartesianGrid stroke="rgba(148, 163, 184, 0.08)" vertical={false} />
-              <XAxis dataKey="name" stroke="#94a3b8" />
-              <YAxis stroke="#94a3b8" />
-              <ReTooltip contentStyle={{ background: '#020617', border: '1px solid rgba(148, 163, 184, 0.16)' }} />
-              <Bar dataKey="rainfall" radius={[12, 12, 0, 0]}>
-                {historicalRisks.map((entry) => (
-                  <Cell key={entry.name} fill={entry.rainfall > 120 ? '#ef4444' : '#2563eb'} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      <footer className="footer">
-        <div>
-          <strong>BhooRakshak AI © 2026</strong>
-          <small>Developed by Shreeya S · Technology for Safer Communities</small>
-        </div>
-        <div style={{ color: 'var(--text-secondary)' }}>
-          <small>National Disaster Management Authority | Government Disaster Response Platform</small>
-        </div>
-      </footer>
+    <div className="shell">
+      <button className="skip" onClick={() => main.current?.focus()}>Skip to content</button><ToastContainer position="top-right" theme="dark" autoClose={5000} />
+      {menu && <button className="scrim" aria-label="Close menu" onClick={() => setMenu(false)} />}
+      <nav className={`side${menu ? ' open' : ''}`} aria-label="Main"><a className="brand" href="#/"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 31c5-1 7-9 11-14s6 1 9-5 5-7 8-7" /><path d="M3 36c7 0 10-9 14-13s7 1 10-4 6-6 10-6" /><path d="M11 36c5-1 8-6 11-8s7 0 9-3 4-4 6-4" /></svg><span><b>BhooRakshak AI</b><small>Landslide early warning</small></span></a>
+        <ul>{NAV.map(([p, l, I]) => <li key={p}><a href={`#/${p}`} aria-current={page === p ? 'page' : undefined}><I size={18} aria-hidden="true" />{l}{p === 'guardian' && waiting > 0 && <em aria-label={`${waiting} waiting`}>{waiting}</em>}</a></li>)}</ul><p className="hint">Decision support, not an official warning. Follow IMD, GSI and your district administration.</p></nav>
+      <div className="body-col"><header className="top"><button className="icon-btn menu-btn" aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X size={20} /> : <Menu size={20} />}</button><button className="search-btn" onClick={() => setOver('search')}><Search size={16} aria-hidden="true" /><span>Search everything</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
+        <button className={`fresh ${feed.state}`} onClick={() => refresh()} disabled={feed.state === 'loading'} title="Refresh readings"><RefreshCw size={15} className={feed.state === 'loading' ? 'spin' : ''} aria-hidden="true" /><span>{feed.state === 'loading' ? 'Updating' : feed.state === 'error' ? 'Update failed' : newest ? `Updated ${ago(newest, now)}` : 'No readings'}</span></button>
+        <button className="icon-btn bell" aria-label={`Notifications, ${unread} unread`} onClick={() => setOver('notices')}><Bell size={19} />{unread > 0 && <em className={critical ? 'hot' : ''}>{unread > 99 ? '99+' : unread}</em>}</button><button className="btn danger sos-btn" onClick={sos}><Siren size={17} aria-hidden="true" /><span>Emergency mode</span></button></header>
+        <main ref={main} tabIndex={-1} className={`page p-${page || 'home'}`}><Guard key={page}><Suspense fallback={<Loading text="Opening page" />}><div className="enter">{view}</div></Suspense></Guard></main>
+        <footer className="footer"><p>BhooRakshak AI, developed by Shreeya S. A student project, not a government service.</p><p>Data: <a href="https://open-meteo.com/">Open-Meteo</a>, <a href="https://earthquake.usgs.gov/">USGS</a>, Copernicus DEM, NASA GPM, OpenStreetMap.</p></footer></div>
+      {!chat && <button className="ask-btn" onClick={() => setChat(true)}><MessageCircle size={19} aria-hidden="true" /><span>Ask</span></button>}<Assistant open={chat} onClose={closeChat} emergency={sos} />
+      <Palette open={over === 'search'} onClose={close} pages={PAGES} emergency={() => setTimeout(sos)} ask={() => setChat(true)} /><Notices open={over === 'notices'} onClose={close} /><Emergency open={over === 'sos'} onClose={close} />
     </div>
   );
 }
-
-export default App;

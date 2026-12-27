@@ -1,103 +1,104 @@
 # BhooRakshak AI
 
-Landslide early-warning and disaster-response dashboard prototype, with a rule-based risk calculator, a Leaflet GIS map and Recharts analytics. Sample data is based on the Nilgiris district.
+Landslide early-warning dashboard for India's hill districts. It turns live rainfall, soil and slope data into an explainable risk score, on a map and on a 3D model of the real Nilgiris terrain.
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-3D-000000?style=flat-square&logo=threedotjs&logoColor=white)
 ![Leaflet](https://img.shields.io/badge/Leaflet-1.9-199900?style=flat-square&logo=leaflet&logoColor=white)
 
 **Live demo:** https://boorakshak-ai-cgcf.vercel.app/
 
 ## Overview
 
-"BhooRakshak" roughly means *protector of the land*. Monsoon landslides in hill districts like the Nilgiris build up from a few measurable factors: heavy and prolonged rain, saturated soil, steep slopes and thinning vegetation. Control rooms need those signals, the warning they imply, and the resources on the ground in one view.
+"BhooRakshak" roughly means *protector of the land*. Monsoon landslides build up from a few measurable factors: heavy and prolonged rain, wet soil, steep slopes and thin vegetation. This app reads those signals for 14 hill towns, scores the risk, explains the score and helps a team follow up.
 
-This repo is a single-page front-end prototype of that control-room view. It's aimed at district disaster-management officers, with a citizen incident-report form included. **All operational data (incidents, camps, rescue teams, weather, trends) is static sample data in `src/data.ts`.** Nothing is fetched from a live feed or backend.
+> **This is a student project and a decision-support tool, not an official warning service.** Follow IMD, GSI and your district administration. In an emergency in India, call **112**.
 
 ## Features
 
-- **Landslide risk calculator:** enter rainfall intensity and duration, soil moisture, soil type, slope, vegetation cover and temperature to get an 8–99 score, a risk band (Safe / Moderate / High / Extreme) and a recommended action. The score comes from a hand-tuned weighted formula (`computePrediction` in `src/App.tsx`), not a trained ML model. Soil type is collected but not yet used in the formula.
-- **Emergency warning preview:** builds an SMS-style alert message from the current risk band and the selected district. Nothing is actually sent.
-- **Interactive GIS map:** React-Leaflet on OpenStreetMap tiles, with markers for risk zones, relief camps, hospitals, rescue centres and blocked roads, plus polygon overlays for landslide-prone and flood-alert areas.
-- **Operations summary:** incident, rescue-request, evacuation and high-risk-zone counters (sample values).
-- **Citizen incident reporting:** form with name, location, incident type and description. Submitting shows a toast and clears the form; reports are not stored or transmitted.
-- **Rescue team and relief camp tracking:** status, personnel, capacity and supply tables.
-- **Weather and trend charts:** forecast cards, a monthly landslide-vs-rainfall line chart and a district risk bar chart (Recharts).
-- **Emergency contacts:** India helplines 112, 108, 100 and 101 (the Call buttons are not wired up yet).
+- **Overview:** live risk over a 3D terrain backdrop, a daily brief, a 72-hour outlook and widgets you can rearrange or hide.
+- **Risk map:** street, satellite and terrain layers, a risk surface for the Nilgiris, earthquakes, satellite rain, place search and a time slider from 7 days back to 3 days ahead.
+- **Terrain twin:** real elevation in 3D, coloured by risk, height or slope, with a playable timeline.
+- **Guardian control:** incident queue with explained priorities, team assignment, escalation, a timeline and a named approval step before any response.
+- **Insights:** unusual rain, soil, risk, forecast and earthquake readings, each with the reason it was flagged.
+- **Analytics:** date ranges, hourly to weekly grouping, station comparison, five years of monthly rain, PDF and CSV downloads.
+- **Risk lab:** change the conditions and see each factor move the score. Draft a warning message and share it yourself.
+- **Assistant:** answers questions from the loaded readings, by text or voice. It is rule-based, not a language model.
+- **Stations, Response, System:** add places, correct site details, keep team and camp registers, check service health and read the activity log.
 
-## How it works
+## Where the data comes from
 
-```mermaid
-flowchart TD
-    I[Risk input form] --> P[computePrediction weighted score]
-    P --> B[Risk band and recommended action]
-    B --> W[Warning message preview]
-    B --> T[Toast notification]
-    D[(src/data.ts sample data)] --> M[Leaflet map]
-    D --> C[Recharts charts]
-    D --> O[Stats, teams, camps tables]
-```
+| Data | Source | Key needed |
+| --- | --- | --- |
+| Rain, temperature, soil water, 5-day forecast | [Open-Meteo](https://open-meteo.com/) | No |
+| Five-year daily rain | Open-Meteo archive (ERA5-based) | No |
+| Station slope | Copernicus 90 m elevation, through Open-Meteo | No |
+| 3D terrain | AWS open terrain tiles | No |
+| Earthquakes | [USGS](https://earthquake.usgs.gov/) | No |
+| Satellite rain layer | NASA GPM IMERG, through GIBS | No |
 
-The scoring formula, simplified:
+Stations are **weather-model points, not physical sensors**. Soil type and vegetation start as assumptions until someone corrects them. The rescue teams, relief camps and map facilities from the first prototype are labelled "Sample".
 
-```
-score = 0.35·rain_intensity + 1.8·rain_hours + 0.6·soil_moisture
-      + 1.4·slope + (100 − 0.4·vegetation) + 0.25·temperature − 18
-clamped to [8, 99];  ≥85 Extreme · ≥65 High · ≥40 Moderate · else Safe
-```
+There is no backend. Incidents, settings and logs are saved in the browser (`localStorage`) and are not shared between devices or people. There are no user accounts, so approvals record a typed name, not a verified identity.
+
+## How the score works
+
+The score runs from 0 to 99 and is the sum of these parts:
+
+| Factor | Most points |
+| --- | --- |
+| Rain, compared with the Caine (1980) threshold `I = 14.82 · D^-0.39` over windows of 1 to 72 h | 46 |
+| Slope | 24 |
+| Soil wetness | 20 |
+| Soil type | 7 |
+| Thin vegetation | 6 |
+| Slow drying in cool air | 3 |
+
+Slopes under 15° scale everything down, because flat ground does not slide. Bands: Low below 40, Moderate from 40, High from 65, Extreme from 85. The weights are set by hand and have **not been validated against a landslide inventory**.
 
 ## Tech stack
 
-| Purpose | Library |
-| --- | --- |
-| UI | React 19 + TypeScript |
-| Build | Vite 5 |
-| Maps | Leaflet, react-leaflet, OpenStreetMap tiles |
-| Charts | Recharts |
-| Notifications | react-toastify |
-| Styling | Plain CSS (`src/styles.css`) |
+React 19, TypeScript, Vite 5, Three.js, Leaflet with react-leaflet, Recharts, jsPDF, react-toastify, lucide-react, Vitest. Styling is plain CSS.
 
 ## Getting started
 
-Requires Node.js 18+.
+Requires Node.js 20 or later.
 
 ```bash
 git clone https://github.com/shreeyasriram10/boorakshak-ai.git
 cd boorakshak-ai
 npm install
 npm run dev       # http://localhost:5173
-npm run build     # tsc type-check + vite build → dist/
-npm run preview
+npm test          # risk model and assessment tests
+npm run build     # type-check and build to dist/
 ```
 
-No environment variables or API keys are needed. The map loads OpenStreetMap tiles over the internet.
+No environment variables or API keys are needed. Open-Meteo's free service is for non-commercial use and has a daily limit.
 
 ## Project structure
 
 ```
-boorakshak-ai/
-├── index.html
-├── src/
-│   ├── App.tsx        # whole dashboard: risk model, forms, map, charts
-│   ├── data.ts        # sample incidents, camps, teams, weather, map points
-│   ├── styles.css
-│   └── main.tsx
-├── vite.config.ts
-└── tsconfig.json
+src/
+├── App.tsx          # shell, navigation, refresh and alerts
+├── data.ts          # stations and labelled sample records
+├── lib/             # risk model, data feeds, store, assistant, reports, terrain
+├── components/      # 3D terrain, charts, assistant, overlays, shared UI
+├── pages/           # one file per page
+└── styles.css
 ```
 
 ## Roadmap
 
-- Replace the weighted formula with a model trained on historical landslide inventories and rainfall data, and actually use the soil-type input
-- Pull live rainfall and forecast data (e.g. IMD or OpenWeather) instead of static values
-- Add a backend to store citizen incident reports and send real SMS/push alerts
-- Wire up the hero buttons, map layer toggles and Call buttons
-- Split `App.tsx` (about 600 lines) into components, and code-split the 770 kB bundle
+- Validate the weights against a landslide inventory, then consider a trained model
+- Add a database and sign-in so teams can share incidents and approvals can be verified
+- Send SMS or email through a provider, with delivery receipts
+- Connect real rain gauges and soil sensors
 
 ## Author
 
-Built by [Shreeya S](https://github.com/shreeyasriram10).
+Built by [Shreeya S](https://github.com/shreeyasriram10), with AI assistance.
 
 ## License
 
