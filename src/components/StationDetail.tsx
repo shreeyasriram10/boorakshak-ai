@@ -34,7 +34,7 @@ export function StationDetail({ id }: { id: string }) {
         <div><dt>Weather</dt><dd>{weatherText(r.current.code)}</dd></div><div><dt>Temperature</dt><dd>{r.current.temp.toFixed(1)} °C</dd></div>
         <div><dt>Humidity</dt><dd>{r.current.humidity}%</dd></div><div><dt>Wind</dt><dd>{r.current.wind.toFixed(0)} km/h</dd></div>
         <div><dt>Rain, 24 h</dt><dd>{mm(a.rain24)}</dd></div><div><dt>Rain, 72 h</dt><dd>{mm(a.rain72)}</dd></div>{!!r.snow24 && <div><dt>Fresh snow, 24 h</dt><dd>{r.snow24} cm, not counted as rain</dd></div>}
-        <div><dt>Soil saturation</dt><dd>{a.saturation.toFixed(0)}%</dd></div><div><dt>Slope nearby</dt><dd>{a.slope.toFixed(0)}°{a.slopeKnown ? '' : ' (assumed)'}</dd></div>
+        <div><dt>Soil saturation</dt><dd>{a.saturation.toFixed(0)}%</dd></div><div><dt>Steepest slope within 2.4 km</dt><dd>{a.slope.toFixed(0)}°{a.slopeKnown ? '' : ' (assumed)'}</dd></div>
       </dl>
       <h4>Why this score</h4><PartBars parts={a.now.parts} />
       {st.siteAssumed && <p className="hint">Soil type and vegetation are assumed. <a href="#/stations">Correct them</a> for a better score.</p>}

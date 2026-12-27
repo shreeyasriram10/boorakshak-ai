@@ -1,4 +1,5 @@
 import { liquid, parseWeather, weatherUrl } from './meteo';
+export { fetchSlopes } from './meteo';
 import type { Quake, Reading, Station } from './types';
 
 export async function getJson<T>(url: string, timeout = 20000): Promise<T> {
@@ -21,30 +22,6 @@ export async function fetchWeather(stations: Station[]): Promise<Record<string, 
     try { data = await getJson(`/api/weather?lat=${stations.map((s) => s.lat)}&lon=${stations.map((s) => s.lon)}`, 30000); } catch { throw e; }
   }
   return parseWeather(data, stations);
-}
-
-const RING_M = 400;
-/** Steepest average slope within 400 m, from the Copernicus 90 m elevation model. */
-export async function fetchSlopes(stations: Pick<Station, "id" | "lat" | "lon">[]): Promise<Record<string, number>> {
-  const out: Record<string, number> = {};
-  for (let i = 0; i < stations.length; i += 11) {
-    const group = stations.slice(i, i + 11);
-    const pts = group.flatMap((s) => {
-      const dLat = RING_M / 111320; const dLon = dLat / Math.cos((s.lat * Math.PI) / 180);
-      return [[s.lat, s.lon], ...Array.from({ length: 8 }, (_, k) => {
-        const a = (k * Math.PI) / 4;
-        return [s.lat + dLat * Math.sin(a), s.lon + dLon * Math.cos(a)];
-      })];
-    });
-    const { elevation } = await getJson<{ elevation: number[] }>(
-      `https://api.open-meteo.com/v1/elevation?latitude=${pts.map((p) => p[0].toFixed(5)).join(',')}&longitude=${pts.map((p) => p[1].toFixed(5)).join(',')}`);
-    group.forEach((s, g) => {
-      const e = elevation.slice(g * 9, g * 9 + 9);
-      const rise = Math.max(...e.slice(1).map((v) => Math.abs(v - e[0])));
-      out[s.id] = Math.round((Math.atan(rise / RING_M) * 180) / Math.PI * 10) / 10;
-    });
-  }
-  return out;
 }
 
 export async function fetchQuakes(): Promise<Quake[]> {

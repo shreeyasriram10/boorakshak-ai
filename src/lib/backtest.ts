@@ -16,7 +16,7 @@ export const EVENTS: { id: string; name: string; state: string; day: string; lat
 ];
 export type Result = { id: string; score: number; rain24: number; higher: number; alarms: number; days: number; slope: number };
 type Hourly = { hourly: { time: string[]; precipitation: (number | null)[]; snowfall: (number | null)[]; temperature_2m: (number | null)[]; soil_moisture_7_to_28cm: (number | null)[]; soil_moisture_28_to_100cm: (number | null)[] } };
-const KEY = 'bhoorakshak.backtest.v2.';
+const KEY = 'bhoorakshak.backtest.v3.';
 
 /** Scores every hour of that year with today's formula, using only the weather archive. */
 export async function runEvent(e: (typeof EVENTS)[number]): Promise<Result> {

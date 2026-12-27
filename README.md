@@ -63,7 +63,7 @@ The score runs from 0 to 99 and is the sum of these parts:
 | Factor | Most points |
 | --- | --- |
 | Rain, compared with the Caine (1980) threshold `I = 14.82 · D^-0.39` over windows of 1 to 72 h | 46 |
-| Slope | 24 |
+| Steepest slope within 2.4 km | 24 |
 | Soil wetness | 20 |
 | Soil type | 7 |
 | Thin vegetation | 6 |

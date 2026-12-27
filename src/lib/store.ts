@@ -23,6 +23,8 @@ export type AppState = {
 };
 
 const KEY = 'bhoorakshak.v1.';
+/** Slopes were measured differently before, so old saved ones are not reused. */
+const nameOf = (k: string) => KEY + (k === 'slopes' ? 'slopes2' : k);
 const PERSIST = ['stations', 'readings', 'slopes', 'quakes', 'incidents', 'notices', 'teams', 'camps', 'audit', 'reports', 'settings', 'bandMemo', 'selected', 'region'] as const;
 
 const defaults: AppState = {
@@ -42,7 +44,7 @@ function load(): AppState {
   const s = { ...defaults } as AppState;
   for (const k of PERSIST) {
     try {
-      const raw = localStorage.getItem(KEY + k);
+      const raw = localStorage.getItem(nameOf(k));
       if (raw == null) continue;
       const v = JSON.parse(raw);
       if (Array.isArray(defaults[k]) !== Array.isArray(v) || typeof v !== typeof defaults[k] || v === null) continue;
@@ -73,7 +75,7 @@ export function setState(patch: Partial<AppState> | ((s: AppState) => Partial<Ap
   if ('stations' in p || 'readings' in p || 'slopes' in p || 'quakes' in p) next = derive(next);
   for (const k of PERSIST) {
     if (!(k in p) || (next.session && SHARED.includes(k))) continue;
-    try { localStorage.setItem(KEY + k, JSON.stringify(next[k])); } catch { next.storageOk = false; }
+    try { localStorage.setItem(nameOf(k), JSON.stringify(next[k])); } catch { next.storageOk = false; }
   }
   state = next;
   subs.forEach((f) => f());
@@ -87,7 +89,7 @@ export function useApp<T>(select: (s: AppState) => T): T {
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (!e.key?.startsWith(KEY) || e.newValue == null) return;
-    const k = e.key.slice(KEY.length) as (typeof PERSIST)[number];
+    const k = e.key.slice(KEY.length).replace('slopes2', 'slopes') as (typeof PERSIST)[number];
     if (!PERSIST.includes(k) || (state.session && SHARED.includes(k))) return;
     try { state = derive({ ...state, [k]: JSON.parse(e.newValue) }); subs.forEach((f) => f()); } catch { /* ignore */ }
   });
